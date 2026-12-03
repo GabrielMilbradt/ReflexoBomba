@@ -90,6 +90,7 @@ public class HistoricoActivity extends AppCompatActivity {
                     mostrarStatus("Nenhuma partida registrada ainda.\nJogue uma partida e volte aqui!");
                 } else {
                     adapter.setItens(resultado, top);
+                    recycler.scheduleLayoutAnimation();   // itens entram deslizando
                 }
             }
 

@@ -13,13 +13,15 @@
         android:padding="24dp">
 
         <TextView
+            android:id="@+id/tvEmoji"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="32dp"
+            android:layout_marginTop="24dp"
             android:text="💣⭐"
-            android:textSize="64sp" />
+            android:textSize="60sp" />
 
         <TextView
+            android:id="@+id/tvTitulo"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="REFLEXO BOMBA"
@@ -39,11 +41,11 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="32dp"
+            android:layout_marginTop="24dp"
             android:background="@drawable/bg_card"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="20dp">
+            android:padding="16dp">
 
             <TextView
                 android:layout_width="wrap_content"
@@ -59,7 +61,7 @@
                 android:layout_height="wrap_content"
                 android:text="0"
                 android:textColor="@color/gold"
-                android:textSize="48sp"
+                android:textSize="44sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -67,7 +69,7 @@
             android:id="@+id/etApelido"
             android:layout_width="match_parent"
             android:layout_height="52dp"
-            android:layout_marginTop="24dp"
+            android:layout_marginTop="20dp"
             android:background="@drawable/bg_edittext"
             android:hint="Seu apelido"
             android:inputType="textPersonName"
@@ -78,11 +80,58 @@
             android:textColor="@color/text_primary"
             android:textColorHint="#7A82B8" />
 
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="DIFICULDADE"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <RadioGroup
+            android:id="@+id/rgDificuldade"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <RadioButton
+                android:id="@+id/rbFacil"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:buttonTint="@color/accent"
+                android:text="Fácil x1"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp" />
+
+            <RadioButton
+                android:id="@+id/rbNormal"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:buttonTint="@color/accent"
+                android:checked="true"
+                android:text="Normal x2"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp" />
+
+            <RadioButton
+                android:id="@+id/rbDificil"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:buttonTint="@color/accent"
+                android:text="Difícil x3"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp" />
+        </RadioGroup>
+
         <Button
             android:id="@+id/btnJogar"
             android:layout_width="match_parent"
             android:layout_height="60dp"
-            android:layout_marginTop="24dp"
+            android:layout_marginTop="16dp"
             android:background="@drawable/bg_btn_primary"
             android:text="NOVA PARTIDA"
             android:textColor="#1B1F3B"
@@ -101,12 +150,22 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/tvSom"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:padding="10dp"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp" />
+
+        <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
+            android:layout_marginTop="8dp"
             android:gravity="center"
-            android:text="⭐ +10 pontos (bônus por reflexo rápido)\n💣 -15 pontos e perde 1 vida\n⏱ 30 segundos • ❤️ 3 vidas"
+            android:lineSpacingExtra="3dp"
+            android:text="⭐ estrela: +10   🌟 dourada: +30 e +2s\n💣 bomba: perde pontos e uma vida\n🔥 acertos seguidos formam combo e dão bônus"
             android:textColor="@color/text_secondary"
-            android:textSize="14sp" />
+            android:textSize="13sp" />
     </LinearLayout>
 </ScrollView>

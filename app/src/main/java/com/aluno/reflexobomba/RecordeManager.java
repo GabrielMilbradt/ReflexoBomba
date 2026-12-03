@@ -3,11 +3,13 @@ package com.aluno.reflexobomba;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-/** Persistência local (SharedPreferences): recorde e apelido do jogador. */
+/** Persistência local (SharedPreferences): recorde, apelido, dificuldade e som. */
 public class RecordeManager {
     private static final String PREFS = "reflexo_prefs";
     private static final String KEY_RECORDE = "recorde";
     private static final String KEY_APELIDO = "apelido";
+    private static final String KEY_DIFICULDADE = "dificuldade";
+    private static final String KEY_MUDO = "mudo";
 
     private final SharedPreferences prefs;
 
@@ -35,5 +37,21 @@ public class RecordeManager {
 
     public void setApelido(String apelido) {
         prefs.edit().putString(KEY_APELIDO, apelido).apply();
+    }
+
+    public Dificuldade getDificuldade() {
+        return Dificuldade.de(prefs.getString(KEY_DIFICULDADE, Dificuldade.NORMAL.name()));
+    }
+
+    public void setDificuldade(Dificuldade d) {
+        prefs.edit().putString(KEY_DIFICULDADE, d.name()).apply();
+    }
+
+    public boolean isMudo() {
+        return prefs.getBoolean(KEY_MUDO, false);
+    }
+
+    public void setMudo(boolean mudo) {
+        prefs.edit().putBoolean(KEY_MUDO, mudo).apply();
     }
 }
