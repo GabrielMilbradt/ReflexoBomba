@@ -1,7 +1,14 @@
 package com.aluno.reflexobomba;
 
 import android.animation.ObjectAnimator;
+import android.content.Context;
+import android.content.Intent;
 import android.graphics.Typeface;
+import android.graphics.drawable.AnimationDrawable;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.media.AudioManager;
 import android.os.Bundle;
 import android.os.Handler;
@@ -9,32 +16,42 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
+import android.view.animation.AnimationUtils;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.lifecycle.Lifecycle;
 
+import com.aluno.reflexobomba.databinding.ActivityGameBinding;
+
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
 
 /**
  * Reflexo Bomba: estrelas e bombas surgem em posições aleatórias e somem rápido.
  *
  * - ⭐ estrela: +10 (+5 se for rápido) e aumenta o combo
- * - 🌟 dourada: +30, +2 segundos de tempo (rara)
+ * - 🌟 dourada: +30, +2 segundos e +1 carga de sacudida (rara)
  * - 💣 bomba: perde pontos e 1 vida, zera o combo
  * - estrela que some sozinha também zera o combo
+ * - 📳 sacudir o celular (acelerômetro) limpa todas as bombas da tela
  *
  * Os pontos são multiplicados pelo nível de dificuldade (x1, x2, x3).
  * A partida termina quando o tempo acaba ou as vidas chegam a zero.
  */
-public class GameActivity extends AppCompatActivity {
+public class GameActivity extends AppCompatActivity implements SensorEventListener {
 
-    public static final String EXTRA_APELIDO = "apelido";
-    public static final String EXTRA_DIFICULDADE = "dificuldade";
+    // Chaves dos extras com o nome do pacote (boa prática da aula 7)
+    public static final String EXTRA_APELIDO = "com.aluno.reflexobomba.APELIDO";
+    public static final String EXTRA_DIFICULDADE = "com.aluno.reflexobomba.DIFICULDADE";
 
+    private static final String TAG_BOMBA = "bomba";
     private static final int TICK_MS = 100;
     private static final int PTS_ESTRELA = 10;
     private static final int PTS_RAPIDO = 5;
@@ -42,19 +59,27 @@ public class GameActivity extends AppCompatActivity {
     private static final int PTS_BOMBA = 15;
     private static final int PTS_COMBO_NIVEL = 2;    // por nível de combo (a cada 5 acertos)
     private static final int TEMPO_BONUS_MS = 2000;
+    private static final int CARGAS_INICIAIS = 2;
+    private static final int CARGAS_MAX = 3;
     private static final int COR_AREA = 0x14000000;
 
+    private ActivityGameBinding binding;
     private FrameLayout area;
-    private TextView tvPontos, tvTempo, tvVidas, tvCombo, btnSom;
+    private TextView tvPontos, tvTempo, tvVidas;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Random rnd = new Random();
     private RecordeManager recordes;
     private SoundManager som;
+    private PartidasDb bancoLocal;
     private Dificuldade dif;
     private String apelido;
 
-    private int pontos, vidas, combo;
+    private SensorManager sensorManager;
+    private Sensor acelerometro;
+    private long ultimaSacudida = 0;
+
+    private int pontos, vidas, combo, cargasPoder;
     private long restanteMs, decorridoMs;
     private boolean rodando, encerrada, dialogAberto, pausadoPeloSistema;
 
@@ -87,25 +112,30 @@ public class GameActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_game);
+        binding = ActivityGameBinding.inflate(getLayoutInflater());
+        setContentView(binding.getRoot());
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
 
         recordes = new RecordeManager(this);
-        som = new SoundManager(this, recordes.isMudo());
+        som = new SoundManager(this, recordes.isMudo(), recordes.getVolumeMusica());
+        bancoLocal = new PartidasDb(this);
         dif = Dificuldade.de(getIntent().getStringExtra(EXTRA_DIFICULDADE));
         apelido = getIntent().getStringExtra(EXTRA_APELIDO);
         if (apelido == null || apelido.isEmpty()) apelido = "Jogador";
 
-        area = findViewById(R.id.areaJogo);
-        tvPontos = findViewById(R.id.tvPontos);
-        tvTempo = findViewById(R.id.tvTempo);
-        tvVidas = findViewById(R.id.tvVidas);
-        tvCombo = findViewById(R.id.tvCombo);
-        btnSom = findViewById(R.id.btnSom);
+        area = binding.areaJogo;
+        tvPontos = binding.hud.tvPontos;     // campos do layout incluído com <include>
+        tvTempo = binding.hud.tvTempo;
+        tvVidas = binding.hud.tvVidas;
 
-        findViewById(R.id.btnDesistir).setOnClickListener(v -> confirmarDesistencia());
+        // Acelerômetro (aula 8)
+        sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        acelerometro = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+
+        binding.btnDesistir.setOnClickListener(v -> confirmarDesistencia());
+        binding.tvPoder.setOnClickListener(v -> usarPoder());   // alternativa ao sacudir (emulador)
         atualizarBotaoSom();
-        btnSom.setOnClickListener(v -> {
+        binding.btnSom.setOnClickListener(v -> {
             boolean novoMudo = !som.isMudo();
             som.setMudo(novoMudo);
             recordes.setMudo(novoMudo);
@@ -121,6 +151,8 @@ public class GameActivity extends AppCompatActivity {
             }
         });
 
+        AdsHelper.carregarIntersticial();   // deixa um anúncio de teste pronto para o fim da partida
+
         // Espera o layout para conhecer o tamanho da área de jogo.
         area.post(this::iniciarPartida);
     }
@@ -132,22 +164,32 @@ public class GameActivity extends AppCompatActivity {
         area.removeAllViews();
         pontos = 0;
         combo = 0;
+        cargasPoder = CARGAS_INICIAIS;
         vidas = dif.vidas;
         restanteMs = dif.duracaoMs;
         decorridoMs = 0;
         encerrada = false;
         dialogAberto = false;
+        binding.hud.progressTempo.setMax(dif.duracaoMs / TICK_MS);
         atualizarPontos();
         atualizarVidas();
         atualizarTempo();
         atualizarCombo();
-        retomar();
+        atualizarPoder();
+        if (getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) {
+            retomar();
+        } else {
+            pausadoPeloSistema = true;   // a tela saiu de cena: o onResume retoma depois
+        }
     }
 
     private void retomar() {
         if (encerrada) return;
         rodando = true;
         som.iniciarMusica();
+        if (acelerometro != null) {
+            sensorManager.registerListener(this, acelerometro, SensorManager.SENSOR_DELAY_GAME);
+        }
         handler.postDelayed(tick, TICK_MS);
         handler.postDelayed(spawner, 500);
     }
@@ -156,6 +198,7 @@ public class GameActivity extends AppCompatActivity {
         rodando = false;
         handler.removeCallbacksAndMessages(null);
         area.removeAllViews();   // alvos pendentes ficariam "congelados" sem o timer de expiração
+        sensorManager.unregisterListener(this);   // só escuta o sensor enquanto joga (aula 8)
         som.pausarMusica();
     }
 
@@ -165,12 +208,16 @@ public class GameActivity extends AppCompatActivity {
         rodando = false;
         handler.removeCallbacksAndMessages(null);
         area.removeAllViews();
+        sensorManager.unregisterListener(this);
         som.pararMusica();
 
         final int duracao = Math.max(1, (int) Math.round(decorridoMs / 1000.0));
         final boolean novoRecorde = pontos > 0 && recordes.atualizarSeRecorde(pontos);
 
         som.tocar(novoRecorde ? som.recorde : som.fim);
+
+        // SQLite: guarda uma cópia local da partida (aula 9).
+        bancoLocal.addPartida(apelido, ApiClient.hoje(), pontos, duracao, novoRecorde);
 
         // WebService: o jogo continua funcionando mesmo se este envio falhar.
         ApiClient.registrarPartida(apelido, pontos, duracao, novoRecorde,
@@ -203,9 +250,22 @@ public class GameActivity extends AppCompatActivity {
                 .setTitle("Fim de jogo")
                 .setMessage(msg)
                 .setCancelable(false)
-                .setPositiveButton("Jogar novamente", (d, w) -> iniciarPartida())
-                .setNegativeButton("Tela inicial", (d, w) -> finish())
+                .setPositiveButton("Jogar novamente", (d, w) -> {
+                    AdsHelper.carregarIntersticial();
+                    iniciarPartida();
+                })
+                .setNegativeButton("Tela inicial", (d, w) ->
+                        // Transição natural: anúncio de teste e depois volta ao menu.
+                        AdsHelper.mostrarIntersticial(this, this::voltarParaInicio))
                 .show();
+    }
+
+    /** Volta ao menu limpando a pilha de Activities até a MainActivity (aula 7: flags). */
+    private void voltarParaInicio() {
+        Intent intent = new Intent(this, MainActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        startActivity(intent);
+        finish();
     }
 
     private void confirmarDesistencia() {
@@ -244,6 +304,7 @@ public class GameActivity extends AppCompatActivity {
         alvo.setGravity(Gravity.CENTER);
         alvo.setBackgroundResource(bomba ? R.drawable.bg_alvo_bomba
                 : (dourada ? R.drawable.bg_alvo_dourada : R.drawable.bg_alvo_estrela));
+        if (bomba) alvo.setTag(TAG_BOMBA);   // para o poder de sacudir achar as bombas
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(tamanho, tamanho);
         lp.leftMargin = rnd.nextInt(w - tamanho);
@@ -291,6 +352,7 @@ public class GameActivity extends AppCompatActivity {
                 som.vibrar(200);
                 tremerTela();
                 flashArea(0x66FF4D5E);
+                mostrarExplosao(cx, cy + tamanho / 2f);
                 mostrarTextoFlutuante("-" + perda + " 💥", cx, cy, 0xFFFF4D5E);
             } else {
                 combo++;
@@ -301,7 +363,9 @@ public class GameActivity extends AppCompatActivity {
                 if (dourada) {
                     ganho = PTS_DOURADA;
                     restanteMs = Math.min(restanteMs + TEMPO_BONUS_MS, dif.duracaoMs);
+                    cargasPoder = Math.min(CARGAS_MAX, cargasPoder + 1);
                     atualizarTempo();
+                    atualizarPoder();
                     som.tocar(som.dourada);
                     som.vibrar(40);
                 } else {
@@ -331,7 +395,73 @@ public class GameActivity extends AppCompatActivity {
         });
     }
 
+    // ------------------------------------------------------- poder: sacudir o celular
+
+    @Override
+    public void onSensorChanged(SensorEvent event) {
+        if (!rodando) return;
+        float x = event.values[0], y = event.values[1], z = event.values[2];
+        // Aceleração total em "g": parado ≈ 1, sacudindo passa de 2 (aula 8)
+        double aceleracao = Math.sqrt(x * x + y * y + z * z) / SensorManager.GRAVITY_EARTH;
+        long agora = SystemClock.elapsedRealtime();
+        if (aceleracao > 2.2 && agora - ultimaSacudida > 800) {
+            ultimaSacudida = agora;
+            usarPoder();
+        }
+    }
+
+    @Override
+    public void onAccuracyChanged(Sensor sensor, int accuracy) {
+        // não usamos
+    }
+
+    /** Estoura todas as bombas que estão na tela, sem perder pontos nem vidas. */
+    private void usarPoder() {
+        if (!rodando || cargasPoder <= 0) return;
+
+        List<View> bombas = new ArrayList<>();
+        for (int i = 0; i < area.getChildCount(); i++) {
+            View filho = area.getChildAt(i);
+            if (TAG_BOMBA.equals(filho.getTag())) bombas.add(filho);
+        }
+        if (bombas.isEmpty()) {
+            mostrarTextoFlutuante("Sem bombas na tela", area.getWidth() / 2f - dp(80),
+                    area.getHeight() / 2f, 0xFFB8BEE6);
+            return;   // não gasta carga
+        }
+
+        cargasPoder--;
+        atualizarPoder();
+        som.tocar(som.combo);
+        som.vibrar(80);
+        flashArea(0x66FFFFFF);
+        mostrarTextoFlutuante("💨 Bombas limpas!", area.getWidth() / 2f - dp(90),
+                area.getHeight() / 2f, 0xFFFFFFFF);
+
+        for (final View bomba : bombas) {
+            bomba.setOnClickListener(null);
+            mostrarExplosao(bomba.getX() + bomba.getWidth() / 2f,
+                    bomba.getY() + bomba.getHeight() / 2f);
+            bomba.animate().alpha(0f).scaleX(0.2f).scaleY(0.2f).setDuration(200)
+                    .withEndAction(() -> area.removeView(bomba)).start();
+        }
+    }
+
     // ---------------------------------------------------------------- feedback
+
+    /** Explosão quadro a quadro com AnimationDrawable (aula 12). */
+    private void mostrarExplosao(float cx, float cy) {
+        final ImageView expl = new ImageView(this);
+        expl.setBackgroundResource(R.drawable.anim_explosao);
+        int lado = dp(96);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(lado, lado);
+        lp.leftMargin = (int) (cx - lado / 2f);
+        lp.topMargin = (int) (cy - lado / 2f);
+        expl.setLayoutParams(lp);
+        area.addView(expl);
+        ((AnimationDrawable) expl.getBackground()).start();
+        area.postDelayed(() -> area.removeView(expl), 320);
+    }
 
     private void mostrarTextoFlutuante(String texto, float x, float y, int cor) {
         final TextView t = new TextView(this);
@@ -341,7 +471,7 @@ public class GameActivity extends AppCompatActivity {
         t.setTypeface(null, Typeface.BOLD);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
-        lp.leftMargin = (int) Math.max(0, Math.min(x - dp(24), area.getWidth() - dp(140)));
+        lp.leftMargin = (int) Math.max(0, Math.min(x - dp(24), area.getWidth() - dp(150)));
         lp.topMargin = (int) Math.max(0, y);
         t.setLayoutParams(lp);
         area.addView(t);
@@ -379,19 +509,28 @@ public class GameActivity extends AppCompatActivity {
         int s = (int) Math.ceil(Math.max(0, restanteMs) / 1000.0);
         tvTempo.setText(String.valueOf(s));
         tvTempo.setTextColor(s <= 5 ? 0xFFFF4D5E : 0xFFFFFFFF);
+        // ProgressBar (aula 12): barra do tempo restante
+        binding.hud.progressTempo.setProgress((int) Math.max(0, restanteMs / TICK_MS));
     }
 
     private void atualizarCombo() {
         if (combo >= 2) {
-            tvCombo.setText("🔥 COMBO x" + combo);
-            tvCombo.setVisibility(View.VISIBLE);
+            binding.tvCombo.setText("🔥 COMBO x" + combo);
+            binding.tvCombo.setVisibility(View.VISIBLE);
+            // Animação XML (res/anim/pop.xml) carregada com AnimationUtils (aula 7)
+            binding.tvCombo.startAnimation(AnimationUtils.loadAnimation(this, R.anim.pop));
         } else {
-            tvCombo.setVisibility(View.INVISIBLE);
+            binding.tvCombo.setVisibility(View.INVISIBLE);
         }
     }
 
+    private void atualizarPoder() {
+        binding.tvPoder.setText("📳 Sacuda: " + cargasPoder);
+        binding.tvPoder.setAlpha(cargasPoder > 0 ? 1f : 0.4f);
+    }
+
     private void atualizarBotaoSom() {
-        btnSom.setText(som.isMudo() ? "🔇" : "🔊");
+        binding.btnSom.setText(som.isMudo() ? "🔇" : "🔊");
     }
 
     private int dp(int v) {
@@ -422,6 +561,7 @@ public class GameActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         handler.removeCallbacksAndMessages(null);
+        sensorManager.unregisterListener(this);
         som.liberar();
     }
 }

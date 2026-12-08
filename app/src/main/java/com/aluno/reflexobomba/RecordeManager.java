@@ -10,6 +10,7 @@ public class RecordeManager {
     private static final String KEY_APELIDO = "apelido";
     private static final String KEY_DIFICULDADE = "dificuldade";
     private static final String KEY_MUDO = "mudo";
+    private static final String KEY_VOLUME = "volume_musica";
 
     private final SharedPreferences prefs;
 
@@ -45,6 +46,15 @@ public class RecordeManager {
 
     public void setDificuldade(Dificuldade d) {
         prefs.edit().putString(KEY_DIFICULDADE, d.name()).apply();
+    }
+
+    /** Volume da música de fundo, de 0 a 100 (padrão 35). */
+    public int getVolumeMusica() {
+        return prefs.getInt(KEY_VOLUME, 35);
+    }
+
+    public void setVolumeMusica(int volume) {
+        prefs.edit().putInt(KEY_VOLUME, volume).apply();
     }
 
     public boolean isMudo() {

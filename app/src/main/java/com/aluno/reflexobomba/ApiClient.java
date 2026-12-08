@@ -77,12 +77,17 @@ public class ApiClient {
         });
     }
 
+    /** Data de hoje no formato do WebService (yyyy-MM-dd). */
+    public static String hoje() {
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+    }
+
     private static String montarJson(String jogador, int pontuacao, int duracao,
                                      boolean novoRecorde, boolean incluirRecorde) throws JSONException {
         JSONObject o = new JSONObject();
         o.put("jogador", jogador);
         o.put("grupo", GRUPO);
-        o.put("data", new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()));
+        o.put("data", hoje());
         o.put("pontuacao", pontuacao);
         o.put("duracao", duracao);
         if (incluirRecorde) {

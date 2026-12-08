@@ -1,12 +1,12 @@
 package com.aluno.reflexobomba;
 
 import android.view.LayoutInflater;
-import android.view.View;
 import android.view.ViewGroup;
-import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
+
+import com.aluno.reflexobomba.databinding.ItemJogadaBinding;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -15,8 +15,18 @@ import java.util.List;
 
 public class JogadaAdapter extends RecyclerView.Adapter<JogadaAdapter.VH> {
 
+    /** Clique em um item da lista (abre os detalhes da partida). */
+    public interface OnJogadaClick {
+        void onClick(Jogada jogada);
+    }
+
     private final List<Jogada> itens = new ArrayList<>();
+    private final OnJogadaClick listener;
     private boolean mostrarPosicao = false;
+
+    public JogadaAdapter(OnJogadaClick listener) {
+        this.listener = listener;
+    }
 
     /**
      * Atualiza a lista e marca as 3 maiores pontuações entre os itens exibidos.
@@ -44,37 +54,42 @@ public class JogadaAdapter extends RecyclerView.Adapter<JogadaAdapter.VH> {
     @NonNull
     @Override
     public VH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        View v = LayoutInflater.from(parent.getContext())
-                .inflate(R.layout.item_jogada, parent, false);
-        return new VH(v);
+        ItemJogadaBinding b = ItemJogadaBinding.inflate(
+                LayoutInflater.from(parent.getContext()), parent, false);
+        return new VH(b);
     }
 
     @Override
     public void onBindViewHolder(@NonNull VH h, int position) {
-        Jogada j = itens.get(position);
-        h.tvJogador.setText(j.jogador);
-        h.tvData.setText(formatarData(j.data) + "  •  " + j.duracao + "s");
-        h.tvPontuacao.setText(String.valueOf(j.pontuacao));
+        final Jogada j = itens.get(position);
+        ItemJogadaBinding b = h.binding;
+
+        b.tvJogador.setText(j.jogador);
+        b.tvData.setText(formatarData(j.data) + "  •  " + j.duracao + "s");
+        b.tvPontuacao.setText(String.valueOf(j.pontuacao));
 
         switch (j.destaque) {
             case 1:
-                h.root.setBackgroundResource(R.drawable.bg_item_gold);
-                h.tvMedalha.setText("🥇");
+                b.itemRoot.setBackgroundResource(R.drawable.bg_item_gold);
+                b.tvMedalha.setText("🥇");
                 break;
             case 2:
-                h.root.setBackgroundResource(R.drawable.bg_item_silver);
-                h.tvMedalha.setText("🥈");
+                b.itemRoot.setBackgroundResource(R.drawable.bg_item_silver);
+                b.tvMedalha.setText("🥈");
                 break;
             case 3:
-                h.root.setBackgroundResource(R.drawable.bg_item_bronze);
-                h.tvMedalha.setText("🥉");
+                b.itemRoot.setBackgroundResource(R.drawable.bg_item_bronze);
+                b.tvMedalha.setText("🥉");
                 break;
             default:
-                h.root.setBackgroundResource(R.drawable.bg_item);
-                h.tvMedalha.setText(mostrarPosicao ? (position + 1) + "º" : "•");
+                b.itemRoot.setBackgroundResource(R.drawable.bg_item);
+                b.tvMedalha.setText(mostrarPosicao ? (position + 1) + "º" : "•");
         }
-        if (j.destaque == 0 && mostrarPosicao) h.tvMedalha.setTextSize(16);
-        else h.tvMedalha.setTextSize(24);
+        b.tvMedalha.setTextSize(j.destaque == 0 && mostrarPosicao ? 16 : 24);
+
+        b.getRoot().setOnClickListener(v -> {
+            if (listener != null) listener.onClick(j);
+        });
     }
 
     @Override
@@ -83,7 +98,7 @@ public class JogadaAdapter extends RecyclerView.Adapter<JogadaAdapter.VH> {
     }
 
     /** yyyy-MM-dd -> dd/MM/yyyy (se o formato for outro, mostra como veio). */
-    private static String formatarData(String d) {
+    public static String formatarData(String d) {
         if (d != null && d.length() >= 10 && d.charAt(4) == '-') {
             return d.substring(8, 10) + "/" + d.substring(5, 7) + "/" + d.substring(0, 4);
         }
@@ -91,16 +106,11 @@ public class JogadaAdapter extends RecyclerView.Adapter<JogadaAdapter.VH> {
     }
 
     static class VH extends RecyclerView.ViewHolder {
-        final View root;
-        final TextView tvMedalha, tvJogador, tvData, tvPontuacao;
+        final ItemJogadaBinding binding;
 
-        VH(@NonNull View v) {
-            super(v);
-            root = v.findViewById(R.id.itemRoot);
-            tvMedalha = v.findViewById(R.id.tvMedalha);
-            tvJogador = v.findViewById(R.id.tvJogador);
-            tvData = v.findViewById(R.id.tvData);
-            tvPontuacao = v.findViewById(R.id.tvPontuacao);
+        VH(@NonNull ItemJogadaBinding binding) {
+            super(binding.getRoot());
+            this.binding = binding;
         }
     }
 }

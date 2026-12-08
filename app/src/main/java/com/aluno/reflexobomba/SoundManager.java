@@ -21,12 +21,14 @@ public class SoundManager {
     private final Vibrator vibrador;
     private MediaPlayer musica;
     private boolean mudo;
+    private float volumeMusica;   // 0.0 a 1.0
 
     public final int acerto, dourada, combo, bomba, fim, recorde;
 
-    public SoundManager(Context context, boolean mudo) {
+    public SoundManager(Context context, boolean mudo, int volumeMusicaPercent) {
         this.ctx = context.getApplicationContext();
         this.mudo = mudo;
+        this.volumeMusica = Math.max(0, Math.min(100, volumeMusicaPercent)) / 100f;
 
         AudioAttributes attrs = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_GAME)
@@ -54,7 +56,7 @@ public class SoundManager {
             musica = MediaPlayer.create(ctx, R.raw.musica_fundo);
             if (musica == null) return;
             musica.setLooping(true);
-            musica.setVolume(0.35f, 0.35f);
+            musica.setVolume(volumeMusica, volumeMusica);
         }
         if (!musica.isPlaying()) musica.start();
     }
