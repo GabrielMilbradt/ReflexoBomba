@@ -2,7 +2,6 @@
 
 Jogo Android desenvolvido em Java e XML como trabalho final da disciplina de Desenvolvimento de Aplicações Mobile. A premissa é simples: estrelas e bombas pipocam na tela e você precisa tocar apenas nas estrelas antes que elas desapareçam.
 
-**Autor:** *(coloque seu nome e matrícula aqui)*
 
 ## Como funciona
 
